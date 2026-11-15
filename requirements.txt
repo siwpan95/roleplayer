@@ -6,3 +6,6 @@
 
 # 测试依赖
 pytest
+
+# allin-r6-local-dep (2026-11-15)
+-e ../ollama_generator
