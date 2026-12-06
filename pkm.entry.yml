@@ -1,7 +1,7 @@
 # 知识资产声明 —— roleplayer 仓（S4 批量起草 2026-12-06；role/资产为机器草稿，待核）
 schema: pkm/entry/v0
 repo: roleplayer
-role: [![PyPI](https://img.shields.io/pypi/v/roleplayer.svg)](http
+role: TRPG 跑团角色/规则引擎（角色卡、骰子、场景管理）
 owner: SIWPAN
 assets:
   - path: docs/*.md
