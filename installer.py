@@ -40,7 +40,7 @@ APP_NAME = "Role Player 跑团模拟器"
 # 必须与 roleplayer/__init__.py 的 __version__ 对齐。
 # 该值会写入注册表 DisplayVersion（见下方 winreg.SetValueEx），
 # 版本不一致会让"添加/删除程序"里显示错误的版本号。
-APP_VERSION = "3.0.1"
+APP_VERSION = "3.1.0"
 REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RolePlayer"
 
 

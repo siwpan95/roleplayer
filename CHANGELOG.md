@@ -4,6 +4,20 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.1.0] - 2026-12-15
+
+### Added
+
+- **战斗手动模式（玩家行动注入）**：`BattleService.step(b, pc_action=...)` 新增可选参数
+  `pc_action` —— 轮到 PC 单位时执行玩家指定行动而不是自动 AI；缺省 `None` 保持原行为
+  （向后兼容，零影响既有调用方）。行动格式：
+  `{"type": "attack"|"sneak"|"cast"|"defend"|"pass", "target": 下标或名字}`。
+  `cast` 无可用法术/环位时降级为 `attack`；`sneak` 不在触及/无偷袭能力时降级为 `attack`；
+  未知 type 回退自动 AI；`target` 缺省自动集火最低 HP 的存活敌人。
+- `BattleService.current_actor(b)`：查看当前先攻位单位（只看不推进，不消耗回合）。
+- `BattleService.is_pc_turn(b)`：当前先攻位是否为可行动的 PC 单位（存活或仍可死亡豁免）。
+- 测试：`tests/test_battle_manual.py`（12 项：手动攻击/防御/施法降级/目标解析/回退 AI/战局收尾）。
+
 ## [3.0.1] - 2026-10-20
 
 **包名 `d20` → `roleplayer`** ｜ **PyPI 首发**：<https://pypi.org/project/roleplayer/3.0.1/>

@@ -401,8 +401,16 @@ class BattleService(Service):
             b.log.append(f"先攻: {c.name} {c.init_roll}+{c.dex_mod} = {c.init}")
 
     # ---------------- 推进 ----------------
-    def step(self, b: Battle) -> bool:
-        """执行下一个战斗单位的一回合，返回战斗是否仍在进行。"""
+    def step(self, b: Battle, pc_action: dict | None = None) -> bool:
+        """执行下一个战斗单位的一回合，返回战斗是否仍在进行。
+
+        ``pc_action``：可选的**手动模式**行动（仅当本回合单位是 PC 时生效）：:
+
+            {"type": "attack"|"sneak"|"cast"|"defend"|"pass", "target": 0 或 "哥布林"}
+
+        为 None 时保持原自动 AI 行为（向后兼容，零影响既有调用方）。
+        目标缺省自动集火最低 HP 的存活敌人；cast 无可用法术时降级为攻击。
+        """
         if b.over:
             return False
         i = b.order[b.turn_index % len(b.order)]
@@ -414,6 +422,8 @@ class BattleService(Service):
                 self._start_turn(c)
                 if c.kind == "monster":
                     self._monster_turn(c, b)
+                elif pc_action is not None:
+                    self._pc_manual_action(c, b, pc_action)
                 else:
                     self._pc_turn(c, b)
         # 回合结束 → 清资源；传奇怪物可行动一次
@@ -426,6 +436,79 @@ class BattleService(Service):
             b.turn_index = 0
             b.round += 1
         return True
+
+    def current_actor(self, b: Battle) -> Combatant | None:
+        """当前先攻位上的单位（只看不推进）。宿主据此决定是否等待玩家输入。"""
+        if b.over or not b.order:
+            return None
+        return b.combatants[b.order[b.turn_index % len(b.order)]]
+
+    def is_pc_turn(self, b: Battle) -> bool:
+        """当前先攻位是否为一个可行动的 PC 单位（存活，或仍可进行死亡豁免）。"""
+        c = self.current_actor(b)
+        if c is None or c.kind != "pc":
+            return False
+        return c.alive or (c.hp == 0 and c.death_failure < DEATH_SAVE_FAILURES)
+
+    # ---------------- PC 回合（玩家手动指令） ----------------
+
+    def _resolve_target(self, raw, foes: list, c: Combatant) -> Combatant:
+        """解析玩家指定的目标：foes 下标（int 或数字串）或名字；缺省集火最低 HP。"""
+        if isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw < len(foes):
+            return foes[raw]
+        if isinstance(raw, str):
+            if raw.isdigit() and 0 <= int(raw) < len(foes):
+                return foes[int(raw)]
+            named = [f for f in foes if f.name == raw or f.name.split(" #")[0] == raw]
+            if named:
+                return named[0]
+        return min(foes, key=lambda f: (f.hp, _dist(c, f)))
+
+    def _pc_manual_action(self, c: Combatant, b: Battle, action: dict) -> None:
+        """执行玩家指定的 PC 行动（手动模式）。
+
+        - attack：射程内近战 → 有远程手段则远程 → 否则接近（必要时疾行）；
+        - sneak：可偷袭且在触及内 → 偷袭，否则降级为 attack；
+        - cast：走原施法选择（魔法飞弹 > 火焰箭），无可用法术时降级为 attack；
+        - defend / pass：消耗动作，不攻击；
+        - 未知 type：回退原自动 AI（不抛错）。
+        """
+        if not isinstance(action, dict):
+            self._pc_turn(c, b)
+            return
+        kind = str(action.get("type") or "attack").strip().lower()
+        foes = [f for f in b.foes() if f.alive]
+        if not foes:
+            return
+        if kind in ("defend", "dodge", "pass", "none"):
+            c.action_used = True
+            b.log.append(f"[{b.round}] {c.name} 采取守势（本回合不攻击）")
+            return
+        if kind not in ("attack", "sneak", "cast"):
+            self._pc_turn(c, b)
+            return
+        tgt = self._resolve_target(action.get("target"), foes, c)
+        if kind == "cast":
+            if self._pc_cast(c, tgt, b):
+                return
+            kind = "attack"
+        if kind == "sneak":
+            self._move_toward(c, tgt, MELEE_REACH, b)
+            if c.can_sneak and _dist(c, tgt) <= MELEE_REACH and not c.action_used:
+                if self._pc_attack(c, tgt, b, sneak=True):
+                    return
+            kind = "attack"
+        if _dist(c, tgt) <= MELEE_REACH:
+            self._pc_attack(c, tgt, b, sneak=False)
+            return
+        if c.can_range:
+            self._pc_attack(c, tgt, b, ranged=True)
+            return
+        self._move_toward(c, tgt, MELEE_REACH, b)
+        if _dist(c, tgt) <= MELEE_REACH and not c.action_used:
+            self._pc_attack(c, tgt, b, sneak=False)
+        elif c.move_left <= 0:
+            self._move_toward(c, tgt, MELEE_REACH, b, dash=True)
 
     def run(self, b: Battle, max_rounds: int | None = None) -> dict:
         """把战斗推进到结束（或 max_rounds 回合超时）。"""
